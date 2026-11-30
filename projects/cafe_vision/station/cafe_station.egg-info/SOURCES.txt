@@ -1,0 +1,14 @@
+README.md
+pyproject.toml
+cafe_station/__init__.py
+cafe_station/analyze.py
+cafe_station/cli.py
+cafe_station/ingest.py
+cafe_station/report.py
+cafe_station.egg-info/PKG-INFO
+cafe_station.egg-info/SOURCES.txt
+cafe_station.egg-info/dependency_links.txt
+cafe_station.egg-info/entry_points.txt
+cafe_station.egg-info/requires.txt
+cafe_station.egg-info/top_level.txt
+tests/test_station.py

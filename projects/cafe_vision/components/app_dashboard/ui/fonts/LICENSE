@@ -1,0 +1,6 @@
+The NotoSansSC-*-subset.otf files are subsets of Noto Sans CJK SC
+(Copyright 2014-2021 Adobe (http://www.adobe.com/)), licensed under the
+SIL Open Font License, Version 1.1: https://openfontlicense.org
+
+Subset generated with fontTools pyftsubset to the glyphs used by this scene.
+Regenerate with tools/subset_fonts.py when the dashboard text changes.

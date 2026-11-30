@@ -1,0 +1,2 @@
+[console_scripts]
+cafe-station = cafe_station.cli:main
