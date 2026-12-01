@@ -72,9 +72,21 @@ idf.py -B build-usbexport -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.ap
 - The wall clock comes from SNTP once Wi-Fi is up; before the first sync the
   clock shows `--:--` and hourly bars stay empty.
 
+## Preview page
+
+Swipe left from the dashboard for “镜头预览”: a 384×384 live view
+(center crop of the camera frame, about 12 fps) with a crosshair for aiming the
+module during installation, plus the negotiated resolution and frame rate.
+Frames are only converted and pushed while that page is visible.
+
 ## Not yet implemented
 
-- Camera preview page (install-time aiming).
+- Live frame pushes to the preview canvas are unverified on screen: the
+  simulator bridge accepts and releases the pushed RGB565 frames (34 frames
+  per visit in the host backend), but the bundled simulator host 1.5.1 only
+  displays Canvas content produced through its draw-callback path. Navigation,
+  caption, layout and buffer lifecycle were validated in the simulator; the
+  rendered live view is a device check.
 - `iris system-update` through the USB export build has to go via TCP or
   Vibe Mode; the CLI flow for that is untested here.
 - Device validation: this project has only been built and simulated.

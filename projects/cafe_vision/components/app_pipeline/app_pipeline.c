@@ -36,6 +36,8 @@ static const char *TAG = "app_pipeline";
 #define VALID_TIME_FLOOR 1700000000u /* 2023-11-14: anything earlier is an unset clock */
 #define METRICS_JSON_MAX 256
 #define HOUR_UNKNOWN 0xFF
+#define PREVIEW_INTERVAL_US (1000000 / 12) /* ~12 fps is plenty for aiming */
+#define PREVIEW_INFO_MAX 32
 
 struct app_pipeline {
     app_pipeline_config_t config;
@@ -62,7 +64,48 @@ struct app_pipeline {
     int64_t next_metrics_us;
     int64_t next_camera_retry_us;
     app_storage_stats_t stats;
+    /* Preview: two buffers owned by app_capture, borrowed by the renderer until released. */
+    volatile bool preview_busy[APP_CAPTURE_PREVIEW_BUFFERS];
+    int64_t last_preview_us;
 };
+
+static void preview_released(void *ctx)
+{
+    volatile bool *busy = ctx;
+    *busy = false;
+}
+
+static void push_preview(struct app_pipeline *p, const app_capture_frame_t *frame)
+{
+    if (!p->dashboard || !app_dashboard_preview_visible(p->dashboard)) return;
+    const int64_t now = esp_timer_get_time();
+    if (now - p->last_preview_us < PREVIEW_INTERVAL_US) return;
+    uint8_t slot = APP_CAPTURE_PREVIEW_BUFFERS;
+    for (uint8_t i = 0; i < APP_CAPTURE_PREVIEW_BUFFERS; ++i) {
+        if (!p->preview_busy[i]) { slot = i; break; }
+    }
+    if (slot == APP_CAPTURE_PREVIEW_BUFFERS) return; /* renderer still holds both */
+    app_capture_preview_t preview;
+    if (app_capture_to_preview(p->capture, frame, slot, &preview) != ESP_OK) return;
+    p->preview_busy[slot] = true;
+    const esp_gsp_err_t err = app_dashboard_push_preview(p->dashboard, preview.pixels, preview.stride_bytes,
+                                                         preview_released, (void *)&p->preview_busy[slot]);
+    if (err != ESP_GSP_OK) {
+        p->preview_busy[slot] = false; /* not taken: reusable immediately */
+    }
+    p->last_preview_us = now;
+}
+
+static void publish_preview_info(struct app_pipeline *p)
+{
+    if (!p->dashboard) return;
+    char text[PREVIEW_INFO_MAX] = "相机未接";
+    app_capture_info_t info;
+    if (p->capture && app_capture_get_info(p->capture, &info) == ESP_OK) {
+        snprintf(text, sizeof(text), "%u×%u · %u fps", (unsigned)info.width, (unsigned)info.height, (unsigned)info.fps);
+    }
+    app_dashboard_set_preview_info(p->dashboard, text);
+}
 
 static uint32_t now_ms(void)
 {
@@ -262,13 +305,19 @@ static bool try_open_camera(struct app_pipeline *p)
         return false;
     }
     ESP_LOGI(TAG, "camera online");
+    publish_preview_info(p);
     return true;
 }
 
 static void drop_camera(struct app_pipeline *p)
 {
     end_clip(p);
+    /* The renderer may still hold a preview buffer; wait for it before freeing the owner. */
+    for (int waited = 0; waited < 500 && (p->preview_busy[0] || p->preview_busy[1]); waited += 10) {
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
     app_capture_deinit(&p->capture);
+    publish_preview_info(p);
     ESP_LOGW(TAG, "camera offline; retrying every %lu ms", (unsigned long)p->config.camera_retry_ms);
 }
 
@@ -295,6 +344,7 @@ static void pipeline_task(void *arg)
                 if (p->clip) {
                     record_frame(p, &frame);
                 }
+                push_preview(p, &frame);
                 app_capture_release(p->capture, &frame);
                 manage_clip_lifetime(p);
             } else if (err == ESP_ERR_TIMEOUT && ++consecutive_timeouts < 5) {
@@ -317,6 +367,9 @@ static void pipeline_task(void *arg)
         }
     }
     end_clip(p);
+    for (int waited = 0; waited < 500 && (p->preview_busy[0] || p->preview_busy[1]); waited += 10) {
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
     app_capture_deinit(&p->capture);
     p->stopped = true;
     vTaskDelete(NULL);

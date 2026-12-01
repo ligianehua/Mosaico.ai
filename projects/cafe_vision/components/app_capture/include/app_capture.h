@@ -18,10 +18,16 @@ typedef struct {
     uint8_t detect_downscale;  /**< 1..8: detector input is the frame divided by this. */
     bool detect_rotate_90;     /**< Rotate the detector input 90° (module mounted portrait). */
     uint32_t frame_timeout_ms; /**< Wait for a frame before reporting ESP_ERR_TIMEOUT. */
+    uint16_t preview_size;     /**< Square RGB565 preview edge in px (0 disables preview buffers). */
+    uint16_t preview_crop;     /**< Square source crop edge taken from the frame center, >= preview_size. */
+    bool preview_rotate_270;   /**< Rotate the preview so the screen shows the scene upright. */
 } app_capture_config_t;
 
 #define APP_CAPTURE_DEFAULT_CONFIG() { \
-    .jpeg_quality = 80, .detect_downscale = 2, .detect_rotate_90 = true, .frame_timeout_ms = 1000 }
+    .jpeg_quality = 80, .detect_downscale = 2, .detect_rotate_90 = true, .frame_timeout_ms = 1000, \
+    .preview_size = 384, .preview_crop = 640, .preview_rotate_270 = true }
+
+#define APP_CAPTURE_PREVIEW_BUFFERS 2
 
 typedef struct {
     uint16_t width;
@@ -74,6 +80,19 @@ esp_err_t app_capture_encode_jpeg(app_capture_handle_t handle, const app_capture
 /** PPA-convert a borrowed frame to downscaled (and optionally rotated) BGR888 for the detector. */
 esp_err_t app_capture_to_bgr(app_capture_handle_t handle, const app_capture_frame_t *frame,
                              app_capture_bgr_t *out_bgr);
+
+/** Preview frame in a handle-owned RGB565 buffer; slot selects one of APP_CAPTURE_PREVIEW_BUFFERS. */
+typedef struct {
+    uint16_t *pixels;
+    uint16_t width;
+    uint16_t height;
+    size_t stride_bytes;
+} app_capture_preview_t;
+
+/** PPA center-crop + scale (+ rotate) a borrowed frame into preview buffer `slot`. The caller
+ * owns slot bookkeeping (a buffer handed to the renderer stays in use until released). */
+esp_err_t app_capture_to_preview(app_capture_handle_t handle, const app_capture_frame_t *frame, uint8_t slot,
+                                 app_capture_preview_t *out_preview);
 
 /** Stop, close and free everything; clears *handle. */
 esp_err_t app_capture_deinit(app_capture_handle_t *handle);

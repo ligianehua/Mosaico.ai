@@ -15,5 +15,8 @@ BGR888 image for the detector.
 - The detector input is `frame / detect_downscale`, rotated 90° when
   `detect_rotate_90` is set (the module sits portrait on ESP-Mosaico; upright
   faces then match the detector).
+- `app_capture_to_preview()` center-crops `preview_crop` px, scales to
+  `preview_size` RGB565 and rotates 270° like the BSP LCD preview, into one of
+  two handle-owned buffers; the caller tracks which buffer the renderer holds.
 - Depends on `mosaico_module_camera`, `esp_driver_jpeg`, `esp_driver_ppa`.
   GPIO33 is camera D2: the console must stay on UART (`sdkconfig.defaults`).

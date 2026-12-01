@@ -1,0 +1,92 @@
+{
+  "screen": "preview",
+  "w": 480,
+  "h": 480,
+  "screen_bg": "#121417",
+  "font": "fonts/NotoSansSC-Regular-subset.otf",
+  "default_font_size": 16,
+  "swipe": true,
+  "objects": [
+    {
+      "parent": -1,
+      "type": "label",
+      "x": 26,
+      "y": 26,
+      "w": 200,
+      "h": 30,
+      "text": "镜头预览",
+      "font_size": 20,
+      "fg_color": "#F2F2F0",
+      "font": "fonts/NotoSansSC-Bold-subset.otf"
+    },
+    {
+      "parent": -1,
+      "type": "label",
+      "x": 250,
+      "y": 30,
+      "w": 204,
+      "h": 24,
+      "text": "相机未接",
+      "font_size": 14,
+      "fg_color": "#8A8F98",
+      "text_align": "right",
+      "name": "preview_info",
+      "bind": "preview_info",
+      "font_charset": "0123456789x×·相机未接帧分辨率 fps"
+    },
+    {
+      "parent": -1,
+      "type": "container",
+      "x": 46,
+      "y": 68,
+      "w": 388,
+      "h": 388,
+      "bg_color": "#2A2E36",
+      "radius": 12
+    },
+    {
+      "parent": -1,
+      "type": "image",
+      "x": 48,
+      "y": 70,
+      "w": 384,
+      "h": 384,
+      "image": "preview_placeholder.png",
+      "name": "preview",
+      "bind": "preview",
+      "codec": "lossless"
+    },
+    {
+      "parent": -1,
+      "type": "container",
+      "x": 239,
+      "y": 70,
+      "w": 2,
+      "h": 384,
+      "bg_color": "#FF4C0160",
+      "radius": 0
+    },
+    {
+      "parent": -1,
+      "type": "container",
+      "x": 48,
+      "y": 261,
+      "w": 384,
+      "h": 2,
+      "bg_color": "#FF4C0160",
+      "radius": 0
+    },
+    {
+      "parent": -1,
+      "type": "label",
+      "x": 26,
+      "y": 458,
+      "w": 428,
+      "h": 20,
+      "text": "左右滑动返回看板",
+      "font_size": 13,
+      "fg_color": "#8A8F98",
+      "text_align": "center"
+    }
+  ]
+}

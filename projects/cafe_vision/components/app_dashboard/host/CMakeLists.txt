@@ -23,4 +23,4 @@ add_subdirectory("${ESP_GSP_COMPONENT_DIR}/tools/sim_bridge" sim_bridge)
 gsp_add_backend(dashboard_backend
     SOURCES ../app_dashboard.c platform_pc.c
     INCLUDE_DIRECTORIES ../include
-    SCENES ../ui/main.json)
+    SCENES ../ui/main.json ../ui/preview.json)

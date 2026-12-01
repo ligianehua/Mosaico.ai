@@ -36,6 +36,8 @@ struct app_capture {
     size_t bgr_capacity;
     uint16_t bgr_width;
     uint16_t bgr_height;
+    uint16_t *preview[APP_CAPTURE_PREVIEW_BUFFERS];
+    size_t preview_capacity;
 };
 
 static size_t align_up(size_t value, size_t alignment)
@@ -57,6 +59,10 @@ static void release_resources(struct app_capture *c)
     heap_caps_free(c->bgr_buffer);
     c->jpeg_buffer = NULL;
     c->bgr_buffer = NULL;
+    for (size_t i = 0; i < APP_CAPTURE_PREVIEW_BUFFERS; ++i) {
+        heap_caps_free(c->preview[i]);
+        c->preview[i] = NULL;
+    }
     if (c->camera) {
         if (c->streaming) {
             mosaico_camera_stop_stream(c->camera);
@@ -109,6 +115,16 @@ esp_err_t app_capture_init(const app_capture_config_t *config, app_capture_handl
         c->bgr_buffer = heap_caps_aligned_calloc(BUFFER_ALIGNMENT, 1, c->bgr_capacity,
                                                  MALLOC_CAP_SPIRAM | MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
         err = c->bgr_buffer ? ESP_OK : ESP_ERR_NO_MEM;
+    }
+    if (err == ESP_OK && config->preview_size) {
+        ESP_RETURN_ON_FALSE(config->preview_crop >= config->preview_size, ESP_ERR_INVALID_ARG, TAG, "preview crop");
+        c->preview_capacity = align_up((size_t)config->preview_size * config->preview_size * sizeof(uint16_t),
+                                       BUFFER_ALIGNMENT);
+        for (size_t i = 0; i < APP_CAPTURE_PREVIEW_BUFFERS && err == ESP_OK; ++i) {
+            c->preview[i] = heap_caps_aligned_calloc(BUFFER_ALIGNMENT, 1, c->preview_capacity,
+                                                     MALLOC_CAP_SPIRAM | MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
+            err = c->preview[i] ? ESP_OK : ESP_ERR_NO_MEM;
+        }
     }
     if (err == ESP_OK) {
         const ppa_client_config_t ppa_config = { .oper_type = PPA_OPERATION_SRM, .max_pending_trans_num = 1 };
@@ -244,6 +260,59 @@ esp_err_t app_capture_to_bgr(app_capture_handle_t c, const app_capture_frame_t *
                                         ESP_CACHE_MSYNC_FLAG_DIR_M2C | ESP_CACHE_MSYNC_FLAG_INVALIDATE),
                         TAG, "invalidate bgr");
     *out = (app_capture_bgr_t) { .data = c->bgr_buffer, .width = c->bgr_width, .height = c->bgr_height };
+    return ESP_OK;
+}
+
+static uint32_t align_down_even(uint32_t value)
+{
+    return value & ~1U;
+}
+
+esp_err_t app_capture_to_preview(app_capture_handle_t c, const app_capture_frame_t *frame, uint8_t slot,
+                                 app_capture_preview_t *out)
+{
+    ESP_RETURN_ON_FALSE(c && frame && frame->data && out && slot < APP_CAPTURE_PREVIEW_BUFFERS && c->preview[slot],
+                        ESP_ERR_INVALID_ARG, TAG, "bad args");
+    const uint32_t crop = c->config.preview_crop;
+    const uint32_t size = c->config.preview_size;
+    ESP_RETURN_ON_FALSE(frame->width >= crop && frame->height >= crop, ESP_ERR_INVALID_SIZE, TAG,
+                        "frame smaller than preview crop");
+    ESP_RETURN_ON_ERROR(esp_cache_msync((void *)frame->data, frame->size,
+                                        ESP_CACHE_MSYNC_FLAG_DIR_M2C | ESP_CACHE_MSYNC_FLAG_INVALIDATE),
+                        TAG, "invalidate frame");
+    ppa_srm_oper_config_t op = {
+        .in = {
+            .buffer = frame->data,
+            .pic_w = frame->bytes_per_line / 2U,
+            .pic_h = frame->height,
+            .block_w = crop,
+            .block_h = crop,
+            .block_offset_x = align_down_even((frame->width - crop) / 2U),
+            .block_offset_y = align_down_even((frame->height - crop) / 2U),
+            .srm_cm = PPA_SRM_COLOR_MODE_YUV422_UYVY,
+            .yuv_range = PPA_COLOR_RANGE_LIMIT,
+            .yuv_std = PPA_COLOR_CONV_STD_RGB_YUV_BT601,
+        },
+        .out = {
+            .buffer = c->preview[slot],
+            .buffer_size = c->preview_capacity,
+            .pic_w = size,
+            .pic_h = size,
+            .srm_cm = PPA_SRM_COLOR_MODE_RGB565,
+        },
+        .rotation_angle = c->config.preview_rotate_270 ? PPA_SRM_ROTATION_ANGLE_270 : PPA_SRM_ROTATION_ANGLE_0,
+        .scale_x = (float)size / (float)crop,
+        .scale_y = (float)size / (float)crop,
+        .mode = PPA_TRANS_MODE_BLOCKING,
+    };
+    ESP_RETURN_ON_ERROR(ppa_do_scale_rotate_mirror(c->ppa, &op), TAG, "ppa preview");
+    ESP_RETURN_ON_ERROR(esp_cache_msync(c->preview[slot], c->preview_capacity,
+                                        ESP_CACHE_MSYNC_FLAG_DIR_M2C | ESP_CACHE_MSYNC_FLAG_INVALIDATE),
+                        TAG, "invalidate preview");
+    *out = (app_capture_preview_t) {
+        .pixels = c->preview[slot], .width = (uint16_t)size, .height = (uint16_t)size,
+        .stride_bytes = size * sizeof(uint16_t),
+    };
     return ESP_OK;
 }
 

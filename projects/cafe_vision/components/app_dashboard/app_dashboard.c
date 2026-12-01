@@ -6,7 +6,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* The Canvas API takes a raw bind ID (no typed helper is generated for frame pushes). */
+#define GSP_BUNDLE_ENABLE_RAW_IDS
 #include "bundle_gsp.h"
+
+#define TEXT_MAX 24
 
 /* Only this implementation can observe or mutate screen state. */
 struct app_dashboard {
@@ -15,14 +19,25 @@ struct app_dashboard {
     app_dashboard_capture_state_t capture;
     app_dashboard_sync_state_t sync;
     esp_gsp_err_t last_error;
+    volatile bool preview_visible;
+    app_dashboard_page_cb_t page_cb;
+    void *page_ctx;
+    char preview_info[TEXT_MAX];   /* applied when the preview scene is current */
+    bool preview_info_dirty;
+    bool dashboard_dirty;          /* metrics/states changed while the preview scene was current */
+    uint8_t clock_hour, clock_minute;
+    bool clock_valid;
 };
+
+/* Scene IDs follow the SCENES order in CMake: main.json first, preview.json second. */
+#define SCENE_DASHBOARD 0
+#define SCENE_PREVIEW 1
 
 #define VISITORS_MAX 9999U
 #define IN_FRAME_MAX 99U
 #define DWELL_MAX 999U
 #define CLIPS_MAX 9999U
 #define PERCENT_MAX 100U
-#define TEXT_MAX 24
 
 typedef esp_gsp_err_t (*visible_fn_t)(esp_gsp_handle_t, bool);
 typedef esp_gsp_err_t (*value_fn_t)(esp_gsp_handle_t, int32_t);
@@ -203,6 +218,53 @@ static esp_gsp_err_t apply_metrics(struct app_dashboard *state)
     return first;
 }
 
+static esp_gsp_err_t apply_clock(struct app_dashboard *state)
+{
+    char text[TEXT_MAX];
+    if (state->clock_valid) {
+        snprintf(text, sizeof(text), "%02u:%02u", (unsigned)state->clock_hour, (unsigned)state->clock_minute);
+    } else {
+        snprintf(text, sizeof(text), "--:--");
+    }
+    const esp_gsp_err_t err = gsp_dashboard_clock_set_text(state->ui, text);
+    remember(state, err);
+    return err;
+}
+
+static void apply_dashboard(struct app_dashboard *state)
+{
+    (void)apply_metrics(state);
+    (void)apply_capture(state);
+    (void)apply_sync(state);
+    (void)apply_clock(state);
+    state->dashboard_dirty = false;
+}
+
+static void on_ui_event(esp_gsp_handle_t ui, const esp_gsp_event_t *event, void *ctx)
+{
+    (void)ui;
+    struct app_dashboard *state = ctx;
+    if (event->type != ESP_GSP_EVENT_SCENE_CHANGED) {
+        return;
+    }
+    const bool visible = event->scene_id == SCENE_PREVIEW;
+    if (visible == state->preview_visible) {
+        return;
+    }
+    state->preview_visible = visible;
+    if (!visible && state->dashboard_dirty) {
+        apply_dashboard(state); /* catch up on everything that changed while the preview was up */
+    }
+    if (visible && state->preview_info_dirty) {
+        /* Scene-scoped setters only reach the current scene; apply the cached caption now. */
+        remember(state, gsp_preview_preview_info_set_text(ui, state->preview_info));
+        state->preview_info_dirty = false;
+    }
+    if (state->page_cb) {
+        state->page_cb(visible, state->page_ctx);
+    }
+}
+
 esp_gsp_err_t app_dashboard_create(esp_gsp_handle_t ui, app_dashboard_handle_t *out_handle)
 {
     if (!out_handle) {
@@ -223,7 +285,10 @@ esp_gsp_err_t app_dashboard_create(esp_gsp_handle_t ui, app_dashboard_handle_t *
     esp_gsp_err_t err = apply_metrics(state);
     if (err == ESP_GSP_OK) err = apply_capture(state);
     if (err == ESP_GSP_OK) err = apply_sync(state);
-    if (err == ESP_GSP_OK) err = gsp_dashboard_clock_set_text(ui, "--:--");
+    if (err == ESP_GSP_OK) err = apply_clock(state);
+    snprintf(state->preview_info, sizeof(state->preview_info), "相机未接"); /* matches the authored text */
+    /* Publish only a fully initialized context; event dispatch may start now. */
+    if (err == ESP_GSP_OK) err = esp_gsp_on_event(ui, on_ui_event, state);
     if (err != ESP_GSP_OK) {
         free(state);
         return err;
@@ -238,6 +303,10 @@ esp_gsp_err_t app_dashboard_set_metrics(app_dashboard_handle_t handle, const app
         return ESP_GSP_ERR_INVALID_ARG;
     }
     handle->metrics = *metrics;
+    if (handle->preview_visible) {
+        handle->dashboard_dirty = true;
+        return ESP_GSP_OK;
+    }
     return apply_metrics(handle);
 }
 
@@ -247,6 +316,10 @@ esp_gsp_err_t app_dashboard_set_capture_state(app_dashboard_handle_t handle, app
         return ESP_GSP_ERR_INVALID_ARG;
     }
     handle->capture = state;
+    if (handle->preview_visible) {
+        handle->dashboard_dirty = true;
+        return ESP_GSP_OK;
+    }
     return apply_capture(handle);
 }
 
@@ -256,6 +329,10 @@ esp_gsp_err_t app_dashboard_set_sync_state(app_dashboard_handle_t handle, app_da
         return ESP_GSP_ERR_INVALID_ARG;
     }
     handle->sync = state;
+    if (handle->preview_visible) {
+        handle->dashboard_dirty = true;
+        return ESP_GSP_OK;
+    }
     return apply_sync(handle);
 }
 
@@ -264,11 +341,14 @@ esp_gsp_err_t app_dashboard_set_clock(app_dashboard_handle_t handle, uint8_t hou
     if (!handle || hour > 23 || minute > 59) {
         return ESP_GSP_ERR_INVALID_ARG;
     }
-    char text[TEXT_MAX];
-    snprintf(text, sizeof(text), "%02u:%02u", (unsigned)hour, (unsigned)minute);
-    const esp_gsp_err_t err = gsp_dashboard_clock_set_text(handle->ui, text);
-    remember(handle, err);
-    return err;
+    handle->clock_hour = hour;
+    handle->clock_minute = minute;
+    handle->clock_valid = true;
+    if (handle->preview_visible) {
+        handle->dashboard_dirty = true;
+        return ESP_GSP_OK;
+    }
+    return apply_clock(handle);
 }
 
 esp_gsp_err_t app_dashboard_read(app_dashboard_handle_t handle, app_dashboard_snapshot_t *out_snapshot)
@@ -285,12 +365,63 @@ esp_gsp_err_t app_dashboard_read(app_dashboard_handle_t handle, app_dashboard_sn
     return ESP_GSP_OK;
 }
 
+esp_gsp_err_t app_dashboard_set_page_observer(app_dashboard_handle_t handle, app_dashboard_page_cb_t cb, void *ctx)
+{
+    if (!handle) {
+        return ESP_GSP_ERR_INVALID_ARG;
+    }
+    handle->page_cb = cb;
+    handle->page_ctx = ctx;
+    return ESP_GSP_OK;
+}
+
+bool app_dashboard_preview_visible(app_dashboard_handle_t handle)
+{
+    return handle && handle->preview_visible;
+}
+
+esp_gsp_err_t app_dashboard_push_preview(app_dashboard_handle_t handle, const uint16_t *rgb565,
+                                         size_t stride_bytes, void (*on_release)(void *), void *release_ctx)
+{
+    if (!handle || !rgb565 || stride_bytes < APP_DASHBOARD_PREVIEW_WIDTH * sizeof(uint16_t)) {
+        return ESP_GSP_ERR_INVALID_ARG;
+    }
+    const esp_gsp_err_t err = esp_gsp_canvas_try_push(handle->ui, GSP_PREVIEW_BIND_PREVIEW, rgb565, stride_bytes,
+                                                      on_release, release_ctx);
+    if (err != ESP_GSP_ERR_TIMEOUT) {
+        remember(handle, err);
+    }
+    return err;
+}
+
+esp_gsp_err_t app_dashboard_set_preview_info(app_dashboard_handle_t handle, const char *text)
+{
+    if (!handle || !text) {
+        return ESP_GSP_ERR_INVALID_ARG;
+    }
+    snprintf(handle->preview_info, sizeof(handle->preview_info), "%s", text);
+    if (!handle->preview_visible) {
+        handle->preview_info_dirty = true; /* applied on the next switch to the preview scene */
+        return ESP_GSP_OK;
+    }
+    const esp_gsp_err_t err = gsp_preview_preview_info_set_text(handle->ui, handle->preview_info);
+    remember(handle, err);
+    return err;
+}
+
 esp_gsp_err_t app_dashboard_destroy(app_dashboard_handle_t *handle)
 {
     if (!handle) {
         return ESP_GSP_ERR_INVALID_ARG;
     }
-    free(*handle);
+    struct app_dashboard *state = *handle;
+    if (state) {
+        const esp_gsp_err_t err = esp_gsp_on_event(state->ui, NULL, NULL);
+        if (err != ESP_GSP_OK) {
+            return err;
+        }
+    }
+    free(state);
     *handle = NULL;
     return ESP_GSP_OK;
 }

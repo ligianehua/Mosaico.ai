@@ -19,11 +19,12 @@ FACE_INDEX_SC = 2  # 'Noto Sans CJK SC' inside NotoSansCJK-*.ttc
 
 
 def scene_characters(scene: Path) -> str:
-    data = json.loads(scene.read_text(encoding="utf-8"))
     chars: set[str] = set()
-    for obj in data["objects"]:
-        for key in ("text", "font_charset"):
-            chars.update(obj.get(key, ""))
+    for path in sorted(scene.parent.glob("*.json")):  # every scene sharing the fonts directory
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for obj in data["objects"]:
+            for key in ("text", "font_charset"):
+                chars.update(obj.get(key, ""))
     return "".join(sorted(c for c in chars if ord(c) > 0x7E))
 
 

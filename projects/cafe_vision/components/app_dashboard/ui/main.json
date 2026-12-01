@@ -5,7 +5,7 @@
   "screen_bg": "#121417",
   "font": "fonts/NotoSansSC-Regular-subset.otf",
   "default_font_size": 16,
-  "swipe": false,
+  "swipe": true,
   "objects": [
     {
       "parent": -1,
@@ -252,7 +252,7 @@
       "text_align": "right",
       "name": "clock",
       "bind": "clock",
-      "font_charset": "0123456789:",
+      "font_charset": "0123456789:-",
       "font": "fonts/NotoSansSC-Bold-subset.otf"
     },
     {
@@ -376,7 +376,7 @@
       "text_align": "right",
       "name": "peak",
       "bind": "peak",
-      "font_charset": "0123456789:峰值 "
+      "font_charset": "0123456789:峰值 -"
     },
     {
       "parent": -1,

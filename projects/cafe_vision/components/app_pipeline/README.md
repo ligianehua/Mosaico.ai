@@ -19,6 +19,9 @@ snapshot to `app_dashboard` once per second.
 - `suspend_recording()` closes the clip and stops touching the volume until
   `resume_recording()`; the USB export build calls these around hand-over.
 - `config.station_online` (optional callback) feeds the dashboard sync state.
+- While the dashboard's preview page is visible, frames are center-cropped to
+  RGB565 and pushed to its canvas at about 12 fps using two borrowed buffers;
+  the camera is never torn down while the renderer still holds one.
 
 ## Dependencies
 

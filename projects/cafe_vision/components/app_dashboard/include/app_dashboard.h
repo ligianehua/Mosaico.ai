@@ -2,6 +2,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include "esp_gsp.h"
 
@@ -67,6 +68,26 @@ esp_gsp_err_t app_dashboard_set_sync_state(app_dashboard_handle_t handle,
 
 /** Show the wall clock; hour 0..23, minute 0..59. Returns ESP_GSP_OK or an error. */
 esp_gsp_err_t app_dashboard_set_clock(app_dashboard_handle_t handle, uint8_t hour, uint8_t minute);
+
+/** Preview page (second scene): camera frames are pushed into a 384x384 RGB565 canvas. */
+#define APP_DASHBOARD_PREVIEW_WIDTH 384  /* 768-byte rows: 64-byte stride alignment */
+#define APP_DASHBOARD_PREVIEW_HEIGHT 384
+
+/** Called when the user swipes to or away from the preview page (render-task context; keep short). */
+typedef void (*app_dashboard_page_cb_t)(bool preview_visible, void *ctx);
+esp_gsp_err_t app_dashboard_set_page_observer(app_dashboard_handle_t handle, app_dashboard_page_cb_t cb, void *ctx);
+
+/** True while the preview scene is the current scene. Safe from any task. */
+bool app_dashboard_preview_visible(app_dashboard_handle_t handle);
+
+/** Push one borrowed RGB565 frame (PREVIEW_WIDTH x PREVIEW_HEIGHT, stride in bytes) to the canvas.
+ * Non-blocking: ESP_GSP_ERR_TIMEOUT means the frame was not taken and may be reused at once;
+ * otherwise it stays borrowed until on_release(release_ctx) runs. */
+esp_gsp_err_t app_dashboard_push_preview(app_dashboard_handle_t handle, const uint16_t *rgb565,
+                                         size_t stride_bytes, void (*on_release)(void *), void *release_ctx);
+
+/** Caption under the title of the preview page, e.g. "1024×768 · 25 fps" or "相机未接". */
+esp_gsp_err_t app_dashboard_set_preview_info(app_dashboard_handle_t handle, const char *text);
 
 /** Copy diagnostics to out_snapshot; both arguments must be non-NULL.
  * Returns ESP_GSP_OK or ESP_GSP_ERR_INVALID_ARG; output unchanged on error. */
