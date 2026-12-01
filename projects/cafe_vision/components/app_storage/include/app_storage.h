@@ -18,6 +18,7 @@ typedef struct app_storage *app_storage_handle_t;
 typedef enum {
     APP_STORAGE_BACKEND_NAND,   /**< Onboard SPI NAND through the BSP (ESP-Mosaico). */
     APP_STORAGE_BACKEND_SDCARD, /**< Reserved for the production board; returns ESP_ERR_NOT_SUPPORTED. */
+    APP_STORAGE_BACKEND_PREMOUNTED, /**< Volume mounted by another owner (USB export build). */
 } app_storage_backend_t;
 
 typedef struct {
@@ -49,6 +50,9 @@ typedef struct app_storage_clip *app_storage_clip_handle_t;
 
 /** Mount the backend and create the directory layout; the caller owns *out_handle. */
 esp_err_t app_storage_init(const app_storage_config_t *config, app_storage_handle_t *out_handle);
+
+/** VFS prefix the volume is mounted at; valid for the handle's lifetime. */
+const char *app_storage_mount_point(app_storage_handle_t handle);
 
 /** Refresh volume statistics; walks the clip directory, so call at most once per second. */
 esp_err_t app_storage_stats(app_storage_handle_t handle, app_storage_stats_t *out_stats);

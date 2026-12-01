@@ -1,0 +1,18 @@
+menu "cafe_vision network"
+
+    config CAFE_VISION_HOSTNAME
+        string "mDNS hostname (without .local)"
+        default "cafe-node"
+
+    config CAFE_VISION_TZ
+        string "POSIX TZ string for local time"
+        default "CST-8"
+        help
+            Used for the dashboard clock, hourly buckets and daily rollover.
+            "CST-8" is China Standard Time; see tzset(3) for the format.
+
+    config CAFE_VISION_SNTP_SERVER
+        string "SNTP server"
+        default "pool.ntp.org"
+
+endmenu

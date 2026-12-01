@@ -47,7 +47,8 @@ struct app_pipeline {
     TaskHandle_t task;
     volatile bool stop_requested;
     volatile bool stopped;
-    volatile bool station_online;
+    volatile bool suspend_requested;
+    volatile bool suspended;
     /* Recording state (task-private) */
     app_storage_clip_handle_t clip;
     int64_t clip_started_us;
@@ -144,7 +145,7 @@ static void detect_and_account(struct app_pipeline *p, const app_capture_frame_t
     if (event.present > p->clip_peak_people) {
         p->clip_peak_people = event.present;
     }
-    if (event.presence_started && !p->clip) {
+    if (event.presence_started && !p->clip && !p->suspend_requested) {
         begin_clip(p);
     }
     if (event.presence_ended) {
@@ -157,6 +158,12 @@ static void detect_and_account(struct app_pipeline *p, const app_capture_frame_t
 
 static void manage_clip_lifetime(struct app_pipeline *p)
 {
+    if (p->suspend_requested) {
+        end_clip(p);
+        p->suspended = true;
+        return;
+    }
+    p->suspended = false;
     if (!p->clip) return;
     const int64_t now = esp_timer_get_time();
     if (p->presence_ended_us && now - p->presence_ended_us >= (int64_t)p->config.post_roll_ms * 1000) {
@@ -166,6 +173,11 @@ static void manage_clip_lifetime(struct app_pipeline *p)
         end_clip(p);
         begin_clip(p);
     }
+}
+
+static bool station_online(const struct app_pipeline *p)
+{
+    return p->config.station_online ? p->config.station_online(p->config.station_ctx) : false;
 }
 
 static void roll_day_if_needed(struct app_pipeline *p)
@@ -186,7 +198,9 @@ static void publish_dashboard(struct app_pipeline *p)
 {
     app_metrics_snapshot_t s;
     app_metrics_snapshot(p->metrics, &s);
-    (void)app_storage_stats(p->storage, &p->stats);
+    if (!p->suspend_requested) {
+        (void)app_storage_stats(p->storage, &p->stats); /* the volume may belong to a USB host */
+    }
     if (!p->dashboard) return;
 
     app_dashboard_metrics_t m = {
@@ -200,10 +214,11 @@ static void publish_dashboard(struct app_pipeline *p)
     memcpy(m.hourly, s.hourly, sizeof(m.hourly));
     app_dashboard_set_metrics(p->dashboard, &m);
     app_dashboard_set_capture_state(p->dashboard,
-        !p->capture ? APP_DASHBOARD_CAPTURE_NO_CAMERA
-                    : (p->clip ? APP_DASHBOARD_CAPTURE_RECORDING : APP_DASHBOARD_CAPTURE_STANDBY));
+        p->suspend_requested ? APP_DASHBOARD_CAPTURE_EXPORTING
+        : !p->capture ? APP_DASHBOARD_CAPTURE_NO_CAMERA
+        : (p->clip ? APP_DASHBOARD_CAPTURE_RECORDING : APP_DASHBOARD_CAPTURE_STANDBY));
     app_dashboard_set_sync_state(p->dashboard,
-        !p->station_online ? APP_DASHBOARD_SYNC_OFFLINE
+        !station_online(p) ? APP_DASHBOARD_SYNC_OFFLINE
                            : (p->stats.pending_count ? APP_DASHBOARD_SYNC_PENDING : APP_DASHBOARD_SYNC_OK));
     struct tm tm;
     if (wall_clock(&tm, NULL)) {
@@ -296,7 +311,9 @@ static void pipeline_task(void *arg)
         }
         if (now >= p->next_metrics_us) {
             p->next_metrics_us = now + (int64_t)p->config.metrics_period_ms * 1000;
-            append_metrics_line(p);
+            if (!p->suspend_requested) {
+                append_metrics_line(p);
+            }
         }
     }
     end_clip(p);
@@ -340,9 +357,24 @@ esp_err_t app_pipeline_start(const app_pipeline_config_t *config, app_dashboard_
     return ESP_OK;
 }
 
-void app_pipeline_set_station_online(app_pipeline_handle_t p, bool online)
+#define SUSPEND_TIMEOUT_MS 3000
+
+esp_err_t app_pipeline_suspend_recording(app_pipeline_handle_t p)
 {
-    if (p) p->station_online = online;
+    ESP_RETURN_ON_FALSE(p, ESP_ERR_INVALID_ARG, TAG, "null");
+    p->suspend_requested = true;
+    /* The task closes the clip on its next pass (at most one frame interval away). */
+    for (int waited = 0; !p->suspended && !p->stopped && waited < SUSPEND_TIMEOUT_MS; waited += 10) {
+        if (!p->capture) { p->suspended = true; break; } /* nothing to close without a camera */
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+    ESP_RETURN_ON_FALSE(p->suspended, ESP_ERR_TIMEOUT, TAG, "clip did not close in time");
+    return ESP_OK;
+}
+
+void app_pipeline_resume_recording(app_pipeline_handle_t p)
+{
+    if (p) p->suspend_requested = false;
 }
 
 esp_err_t app_pipeline_stop(app_pipeline_handle_t *handle)

@@ -14,6 +14,8 @@ portable Motion-JPEG muxer (tested on the host via `host/run_tests.sh`);
 ## Responsibilities and dependencies
 
 - Owns mount/unmount, naming, sidecars, pruning and the per-clip size cap.
+- Backend `PREMOUNTED` trusts another owner's mount (the USB export build,
+  where `app_usb_export` mounts the same volume for the application).
 - Backend `NAND` uses the BSP SPI NAND driver and `spi_nand_flash_fatfs`
   (legacy FatFS path, `CONFIG_NAND_FLASH_ENABLE_BDL` off). `SDCARD` is a
   placeholder for the production board: add an `esp_vfs_fat_sdmmc_mount` branch

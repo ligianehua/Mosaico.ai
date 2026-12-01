@@ -21,6 +21,8 @@ typedef struct {
     uint32_t max_clip_ms;           /**< Split clips at this length while people stay. */
     uint32_t camera_retry_ms;       /**< Retry camera discovery at this interval. */
     uint32_t metrics_period_ms;     /**< Append a metrics JSON line this often. */
+    bool (*station_online)(void *ctx); /**< Optional: reports whether the station is reachable. */
+    void *station_ctx;
 } app_pipeline_config_t;
 
 #define APP_PIPELINE_DEFAULT_CONFIG() { \
@@ -32,8 +34,12 @@ typedef struct {
 esp_err_t app_pipeline_start(const app_pipeline_config_t *config, app_dashboard_handle_t dashboard,
                              app_storage_handle_t storage, app_pipeline_handle_t *out_handle);
 
-/** Report whether the analysis station transport is reachable; shown on the dashboard. */
-void app_pipeline_set_station_online(app_pipeline_handle_t handle, bool online);
+/** Stop recording and close the open clip; blocks until the clip is closed (max ~3 s).
+ * Used before the volume is handed to a USB host. Idempotent. */
+esp_err_t app_pipeline_suspend_recording(app_pipeline_handle_t handle);
+
+/** Allow recording again after a suspend. Idempotent. */
+void app_pipeline_resume_recording(app_pipeline_handle_t handle);
 
 /** Stop the task, close any open clip and free; clears *handle. */
 esp_err_t app_pipeline_stop(app_pipeline_handle_t *handle);

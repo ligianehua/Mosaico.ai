@@ -20,6 +20,7 @@ typedef enum {
     APP_DASHBOARD_CAPTURE_RECORDING, /**< A clip is being written. */
     APP_DASHBOARD_CAPTURE_STANDBY,   /**< Camera streams, nothing worth recording. */
     APP_DASHBOARD_CAPTURE_NO_CAMERA, /**< Camera module absent or failed. */
+    APP_DASHBOARD_CAPTURE_EXPORTING, /**< A USB host owns the clip volume; recording paused. */
 } app_dashboard_capture_state_t;
 
 typedef enum {

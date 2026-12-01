@@ -1,0 +1,13 @@
+menu "cafe_vision USB export"
+
+    config CAFE_VISION_USB_EXPORT
+        bool "Expose the clip volume as a USB mass-storage drive"
+        default n
+        depends on TINYUSB_MSC_ENABLED && !ESP_IRIS_TRANSPORT_USB
+        help
+            Documented product exception: High-Speed USB becomes an MSC drive for
+            the analysis station, so ESP-Iris must run over UART and TCP (Wi-Fi)
+            in this build. Vibe Mode is unaffected and keeps USB for recovery.
+            While a host has the drive mounted, recording pauses.
+
+endmenu

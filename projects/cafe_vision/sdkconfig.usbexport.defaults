@@ -1,0 +1,9 @@
+# USB export build variant (documented product exception, see components/app_usb_export/README.md):
+# High-Speed USB becomes a mass-storage drive; ESP-Iris keeps UART and TCP transports.
+# Build: idf.py -B build-usbexport -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.application.defaults;sdkconfig.uart.defaults;sdkconfig.usbexport.defaults" app partition-table
+# CONFIG_ESP_IRIS_TRANSPORT_USB is not set
+CONFIG_ESP_IRIS_TRANSPORT_TCP=y
+CONFIG_ESP_IRIS_TRANSPORT_UART=y
+CONFIG_TINYUSB_MSC_ENABLED=y
+CONFIG_TINYUSB_MSC_MOUNT_PATH="/store"
+CONFIG_CAFE_VISION_USB_EXPORT=y

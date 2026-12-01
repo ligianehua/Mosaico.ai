@@ -102,6 +102,8 @@ esp_err_t app_storage_init(const app_storage_config_t *config, app_storage_handl
     esp_err_t err = ESP_ERR_NOT_SUPPORTED;
     if (config->backend == APP_STORAGE_BACKEND_NAND) {
         err = mount_nand(s);
+    } else if (config->backend == APP_STORAGE_BACKEND_PREMOUNTED) {
+        err = ESP_OK; /* the owner (USB export) mounted it; we only use the layout */
     }
     if (err != ESP_OK) {
         free(s);
@@ -183,9 +185,19 @@ static esp_err_t scan_clips(struct app_storage *s, uint32_t *count, uint32_t *pe
     return ESP_OK;
 }
 
+const char *app_storage_mount_point(app_storage_handle_t s)
+{
+    return s ? s->config.mount_point : NULL;
+}
+
+static bool usable(const struct app_storage *s)
+{
+    return s->mounted || s->config.backend == APP_STORAGE_BACKEND_PREMOUNTED;
+}
+
 esp_err_t app_storage_stats(app_storage_handle_t s, app_storage_stats_t *out)
 {
-    ESP_RETURN_ON_FALSE(s && out && s->mounted, ESP_ERR_INVALID_ARG, TAG, "bad args");
+    ESP_RETURN_ON_FALSE(s && out && usable(s), ESP_ERR_INVALID_ARG, TAG, "bad args");
     memset(out, 0, sizeof(*out));
     ESP_RETURN_ON_ERROR(volume_space(s, &out->total_bytes, &out->free_bytes), TAG, "volume info");
     if (out->total_bytes) {
@@ -237,7 +249,7 @@ static esp_err_t make_room(struct app_storage *s)
 esp_err_t app_storage_clip_begin(app_storage_handle_t s, uint32_t unix_time, uint16_t width, uint16_t height,
                                  uint8_t fps, app_storage_clip_handle_t *out_clip)
 {
-    ESP_RETURN_ON_FALSE(s && out_clip && s->mounted, ESP_ERR_INVALID_ARG, TAG, "bad args");
+    ESP_RETURN_ON_FALSE(s && out_clip && usable(s), ESP_ERR_INVALID_ARG, TAG, "bad args");
     *out_clip = NULL;
     ESP_RETURN_ON_FALSE(!s->open_clip, ESP_ERR_INVALID_STATE, TAG, "clip already open");
     ESP_RETURN_ON_ERROR(make_room(s), TAG, "no room for a clip");
@@ -322,7 +334,7 @@ esp_err_t app_storage_clip_end(app_storage_clip_handle_t clip, uint8_t peak_peop
 
 esp_err_t app_storage_metrics_append(app_storage_handle_t s, uint32_t unix_time, const char *json_line)
 {
-    ESP_RETURN_ON_FALSE(s && json_line && s->mounted, ESP_ERR_INVALID_ARG, TAG, "bad args");
+    ESP_RETURN_ON_FALSE(s && json_line && usable(s), ESP_ERR_INVALID_ARG, TAG, "bad args");
     const time_t t = (time_t)unix_time;
     struct tm tm;
     gmtime_r(&t, &tm);

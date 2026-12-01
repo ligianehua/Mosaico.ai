@@ -38,6 +38,9 @@ static const visible_fn_t capture_visible[][3] = {
     [APP_DASHBOARD_CAPTURE_NO_CAMERA] = {
         gsp_dashboard_nocam_pill_set_visible, gsp_dashboard_nocam_dot_set_visible,
         gsp_dashboard_nocam_text_set_visible },
+    [APP_DASHBOARD_CAPTURE_EXPORTING] = {
+        gsp_dashboard_usb_pill_set_visible, gsp_dashboard_usb_dot_set_visible,
+        gsp_dashboard_usb_text_set_visible },
 };
 #define CAPTURE_STATES (sizeof(capture_visible) / sizeof(capture_visible[0]))
 

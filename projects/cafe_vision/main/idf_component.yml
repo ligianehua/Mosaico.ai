@@ -17,3 +17,4 @@ dependencies:
     override_path: "../../../submodule/esp-mosaico-bsp/components/mosaico_module_mgr"
   espressif/human_face_detect: "^0.5.0"
   espressif/spi_nand_flash_fatfs: "*"
+  espressif/mdns: "*"

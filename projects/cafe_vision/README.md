@@ -36,12 +36,30 @@ projects/cafe_vision/components/app_storage/host/run_tests.sh
 | `app_capture` | Camera module, hardware JPEG, PPA downscale | no |
 | `app_detect` | C facade over esp-dl human face detection | no |
 | `app_pipeline` | The loop: detect → count → record → publish | no |
+| `app_network` | Wi-Fi STA (Vibe Mode credentials), SNTP, mDNS `cafe-node.local` | no |
+| `app_station_link` | HTTP pull API for the station (`/api/clips`, `/clips/…`) | no |
+| `app_usb_export` | USB mass-storage variant of the clip volume (build overlay) | no |
 | `app_display`, `app_config` | Template-owned board display and Vibe Mode settings | no |
 | `station/` | Python CPU analysis: ingest, analyze, daily report | yes |
 
 Dependency direction: `main → app_pipeline → {app_capture, app_detect,
-app_metrics, app_storage, app_dashboard}`; no component depends on a sibling
+app_metrics, app_storage, app_dashboard}`, `main → app_station_link → app_storage`,
+`main → app_network`, `main → app_usb_export`; no component depends on a sibling
 beyond that, and none depends on `main`.
+
+## Station transport
+
+- **Wi-Fi (default build):** configure Wi-Fi in Vibe Mode; the node joins the
+  café LAN, syncs time by SNTP and advertises `cafe-node.local`. The station
+  pulls with `cafe-station ingest http://cafe-node.local --token …`. The
+  optional token is the Vibe Mode shared key `station_token`.
+- **USB drive (`sdkconfig.usbexport.defaults`):** the clip volume appears as a
+  removable drive; recording pauses while the host has it mounted and the
+  dashboard shows “USB 导出中”. ESP-Iris then runs over UART and TCP:
+
+```sh
+idf.py -B build-usbexport -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.application.defaults;sdkconfig.uart.defaults;sdkconfig.usbexport.defaults" app partition-table
+```
 
 ## Hardware notes (ESP-Mosaico test bench)
 
@@ -51,13 +69,12 @@ beyond that, and none depends on `main`.
   volume is small: expect tens of short clips, pruned oldest-first (pulled
   clips before unpulled ones). On the production board switch
   `app_storage` to `APP_STORAGE_BACKEND_SDCARD`.
-- The wall clock comes from SNTP/RTC; until a transport component provides
-  it, the clock shows `--:--` and hourly bars stay empty.
+- The wall clock comes from SNTP once Wi-Fi is up; before the first sync the
+  clock shows `--:--` and hourly bars stay empty.
 
 ## Not yet implemented
 
-- Station transport from the node (USB MSC export or Wi-Fi share). Today the
-  station ingests from a mounted copy of the volume.
-- Networking/SNTP consumer for the Vibe Mode Wi-Fi credentials.
 - Camera preview page (install-time aiming).
+- `iris system-update` through the USB export build has to go via TCP or
+  Vibe Mode; the CLI flow for that is untested here.
 - Device validation: this project has only been built and simulated.

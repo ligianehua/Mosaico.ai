@@ -4,7 +4,8 @@ Runs on the café's existing computer. Nothing leaves the machine.
 
 ```bash
 python -m pip install -e .
-cafe-station ingest /media/CAFE_NODE          # USB drive or share exported by the node
+cafe-station ingest http://cafe-node.local --token "$STATION_TOKEN"   # over the café LAN
+cafe-station ingest /media/CAFE_NODE                                   # or the USB drive
 cafe-station analyze
 cafe-station report --day 20261130
 ```

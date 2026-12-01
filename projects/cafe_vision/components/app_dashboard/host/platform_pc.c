@@ -39,8 +39,9 @@ static void scripted_day(esp_gsp_handle_t ui, void *ctx)
     app_dashboard_set_metrics(backend.controller, m);
     app_dashboard_set_clock(backend.controller, (uint8_t)hour, (uint8_t)((tick % TICKS_PER_SIM_HOUR) * 10));
     app_dashboard_set_capture_state(backend.controller,
-        m->in_frame ? APP_DASHBOARD_CAPTURE_RECORDING
-                    : (tick % 20 == 19 ? APP_DASHBOARD_CAPTURE_NO_CAMERA : APP_DASHBOARD_CAPTURE_STANDBY));
+        tick % 20 == 18 ? APP_DASHBOARD_CAPTURE_EXPORTING
+        : m->in_frame ? APP_DASHBOARD_CAPTURE_RECORDING
+        : (tick % 20 == 19 ? APP_DASHBOARD_CAPTURE_NO_CAMERA : APP_DASHBOARD_CAPTURE_STANDBY));
     app_dashboard_set_sync_state(backend.controller,
         m->clips_pending == 0 ? APP_DASHBOARD_SYNC_OK
                               : (tick % 15 < 5 ? APP_DASHBOARD_SYNC_OFFLINE : APP_DASHBOARD_SYNC_PENDING));

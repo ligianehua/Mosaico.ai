@@ -16,6 +16,9 @@ snapshot to `app_dashboard` once per second.
   raw counter, the hour histogram is skipped and the clock shows `--:--`.
   Provide time through SNTP or an RTC before trusting daily numbers.
 - One JSON metrics line is appended per `metrics_period_ms`.
+- `suspend_recording()` closes the clip and stops touching the volume until
+  `resume_recording()`; the USB export build calls these around hand-over.
+- `config.station_online` (optional callback) feeds the dashboard sync state.
 
 ## Dependencies
 
